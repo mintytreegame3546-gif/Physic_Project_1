@@ -1,0 +1,79 @@
+{
+  "algorithm": "Householder tridiagonalisation + implicit QL + inverse iteration",
+  "n_nodes": 201,
+  "mode_count": 6,
+  "supports": {
+    "simply_supported": {
+      "convergence": {
+        "h": [
+          0.025,
+          0.0125,
+          0.00625,
+          0.003125
+        ],
+        "max_relative_error_by_grid": [
+          0.008197659889003735,
+          0.0020544771975329035,
+          0.0005139361902036601,
+          0.00012850364128717533
+        ],
+        "observed_order_first_mode": [
+          1.9997796655794118,
+          2.000223106268814,
+          2.0098655739541664
+        ],
+        "observed_order_min_all_modes": [
+          1.996440817296291,
+          1.999110166148164,
+          1.999780006689676
+        ]
+      },
+      "perturbation_d_le_0.05": {
+        "max_abs_shift_difference": 6.742394020389439e-05,
+        "max_abs_shift": 0.0022090293708427744
+      },
+      "local_vs_library_50_beams": {
+        "max_relative_frequency_difference": 1.7977949808830727e-08,
+        "median_relative_frequency_difference": 3.965116059951923e-11,
+        "max_relative_frequency_difference_mode_1": 1.7977949808830727e-08,
+        "beams": 50
+      }
+    },
+    "cantilever": {
+      "convergence": {
+        "h": [
+          0.025,
+          0.0125,
+          0.00625,
+          0.003125
+        ],
+        "max_relative_error_by_grid": [
+          0.009639379264469968,
+          0.002427454829346579,
+          0.0006079783322165867,
+          0.0001520640829894009
+        ],
+        "observed_order_first_mode": [
+          1.9992542433834335,
+          2.001815824258582,
+          2.081393053128193
+        ],
+        "observed_order_min_all_modes": [
+          1.9894957960626642,
+          1.9973526364982113,
+          1.9993404745539125
+        ]
+      },
+      "perturbation_d_le_0.05": {
+        "max_abs_shift_difference": 5.4614654884099995e-05,
+        "max_abs_shift": 0.0019252536384432029
+      },
+      "local_vs_library_50_beams": {
+        "max_relative_frequency_difference": 7.385677177601456e-08,
+        "median_relative_frequency_difference": 5.962374640879844e-11,
+        "max_relative_frequency_difference_mode_1": 7.385677177601456e-08,
+        "beams": 50
+      }
+    }
+  }
+}

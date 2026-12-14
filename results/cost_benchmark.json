@@ -1,0 +1,12 @@
+{
+  "simply_supported": {
+    "seconds_per_1000_generated_beams": 6.324416400049813,
+    "estimated_seconds_for_15000_beams": 94.8662460007472,
+    "seconds_per_forward_solve": 0.006052054999745451
+  },
+  "cantilever": {
+    "seconds_per_1000_generated_beams": 6.121734599990305,
+    "estimated_seconds_for_15000_beams": 91.82601899985457,
+    "seconds_per_forward_solve": 0.006207849000347778
+  }
+}
