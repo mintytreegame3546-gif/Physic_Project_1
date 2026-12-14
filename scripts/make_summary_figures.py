@@ -21,6 +21,12 @@ def mean_std(values: list[float]) -> tuple[float, float]:
     return float(array.mean()), float(array.std(ddof=0))
 
 
+def x_metric(support: str, record: dict) -> float:
+    if support == "simply_supported":
+        return record.get("mae_x_symmetry", np.nan)
+    return record.get("mae_x", np.nan)
+
+
 def main() -> None:
     args = parse_args()
     args.figures.mkdir(parents=True, exist_ok=True)
@@ -45,7 +51,7 @@ def main() -> None:
     for row, support in enumerate(supports):
         labels = [label for _, label in methods]
         values_x = [
-            evaluation[support].get(key, {}).get("mae_x_symmetry", np.nan)
+            x_metric(support, evaluation[support].get(key, {}))
             for key, _ in methods
         ]
         values_d = [
@@ -57,7 +63,9 @@ def main() -> None:
         support_label = (
             "Шарнирно опёртая балка" if support == "simply_supported" else "Консольная балка"
         )
-        axes[row, 0].set_ylabel("ошибка x с учётом симметрии")
+        axes[row, 0].set_ylabel(
+            "ошибка x (сим.)" if support == "simply_supported" else "ошибка x"
+        )
         axes[row, 0].set_title(f"{support_label}: положение")
         axes[row, 1].bar(x, values_d, color=colors)
         axes[row, 1].set_xticks(x, labels, rotation=30)
@@ -83,7 +91,7 @@ def main() -> None:
             if metrics and "seconds_per_prediction" in metrics:
                 axes[0].scatter(
                     metrics["seconds_per_prediction"],
-                    metrics["mae_x_symmetry"],
+                    x_metric(support, metrics),
                     s=60,
                     marker=marker,
                     label=(
@@ -93,7 +101,7 @@ def main() -> None:
                 )
     axes[0].set_xscale("log")
     axes[0].set_xlabel("время предсказания на балку [с]")
-    axes[0].set_ylabel("ошибка x с учётом симметрии")
+    axes[0].set_ylabel("ошибка x")
     axes[0].set_title("Точность и время предсказания")
     axes[0].grid(alpha=0.25)
     axes[0].legend(fontsize=7, ncol=2)
@@ -241,7 +249,7 @@ def main() -> None:
             values = [
                 np.mean(
                     [
-                        mismatch[support][condition][method]["mae_x_symmetry"]
+                        x_metric(support, mismatch[support][condition][method])
                         for support in supports
                     ]
                 )
@@ -259,7 +267,7 @@ def main() -> None:
             ]
             axes[1].bar(positions + (offset - 1) * width, values_d, width=width, label=method.upper())
         for axis, title, ylabel in (
-            (axes[0], "Ошибка положения при несоответствии модели", "ошибка x с учётом симметрии"),
+            (axes[0], "Ошибка положения при несоответствии модели", "ошибка x"),
             (axes[1], "Ошибка жёсткости при несоответствии модели", "ошибка d"),
         ):
             labels = {

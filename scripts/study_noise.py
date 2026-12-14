@@ -137,9 +137,8 @@ def main() -> None:
             "gauss_newton_perturbation": "GN по теории возмущений",
         }
         for name in ("knn", "mlp", "mdn", "gauss_newton_perturbation"):
-            values_x = [
-                item["mae_x_symmetry"] for item in support_records["methods"][name]
-            ]
+            x_key = "mae_x_symmetry" if support == "simply_supported" else "mae_x"
+            values_x = [item[x_key] for item in support_records["methods"][name]]
             values_d = [item["mae_d"] for item in support_records["methods"][name]]
             axes[0].plot(
                 levels * 100, values_x, "o-", label=method_labels[name], lw=1.5
@@ -147,7 +146,11 @@ def main() -> None:
             axes[1].plot(
                 levels * 100, values_d, "o-", label=method_labels[name], lw=1.5
             )
-        axes[0].set_ylabel("ошибка положения с учётом симметрии")
+        axes[0].set_ylabel(
+            "ошибка положения (сим.)"
+            if support == "simply_supported"
+            else "ошибка положения"
+        )
         axes[1].set_ylabel("ошибка снижения жёсткости")
         for axis in axes:
             axis.set_xlabel("шум частоты [%]")

@@ -130,7 +130,7 @@ def main() -> None:
         predictions_to_save["gauss_newton_perturbation"] = perturbation_predictions
         print(f"{support}: perturbation GN", flush=True)
 
-        # --- full-model Gauss-Newton, started at the perturbation solution ---
+        # --- full-model Gauss-Newton with four starting points ---
         if not args.skip_full_gn:
             full_inverse = FullModelInverse(support, cfg, mode_count=cfg.k_modes)
             limit = len(test) if args.full_gn_limit <= 0 else min(args.full_gn_limit, len(test))
@@ -138,9 +138,15 @@ def main() -> None:
             start = time.perf_counter()
             for row in range(limit):
                 index = test[row]
+                starts = [
+                    perturbation_predictions[row],
+                    np.array([0.25, 0.35]),
+                    np.array([0.50, 0.35]),
+                    np.array([0.75, 0.35]),
+                ]
                 fit = full_inverse.fit(
                     inputs[index],
-                    [perturbation_predictions[row]],
+                    starts,
                     finite_difference_steps=np.array([2e-5, 2e-5]),
                 )
                 full_predictions[row] = fit["parameters"]

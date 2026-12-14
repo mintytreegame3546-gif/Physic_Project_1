@@ -20,8 +20,18 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def bin_statistics(prediction: np.ndarray, true_x: np.ndarray, true_d: np.ndarray, edges: np.ndarray) -> dict:
-    position_error = symmetry_aware_position_error(prediction[:, 0], true_x)
+def bin_statistics(
+    prediction: np.ndarray,
+    true_x: np.ndarray,
+    true_d: np.ndarray,
+    edges: np.ndarray,
+    *,
+    symmetry: bool,
+) -> dict:
+    if symmetry:
+        position_error = symmetry_aware_position_error(prediction[:, 0], true_x)
+    else:
+        position_error = np.abs(prediction[:, 0] - true_x)
     d_error = prediction[:, 1] - true_d
     rows = []
     for low, high in zip(edges[:-1], edges[1:]):
@@ -31,7 +41,7 @@ def bin_statistics(prediction: np.ndarray, true_x: np.ndarray, true_d: np.ndarra
                 "d_low": float(low),
                 "d_high": float(high),
                 "count": int(mask.sum()),
-                "mae_x_symmetry": float(np.mean(position_error[mask]))
+                "mae_x": float(np.mean(position_error[mask]))
                 if mask.any()
                 else None,
                 "mean_d_bias": float(np.mean(d_error[mask])) if mask.any() else None,
@@ -39,7 +49,7 @@ def bin_statistics(prediction: np.ndarray, true_x: np.ndarray, true_d: np.ndarra
             }
         )
     return {
-        "overall_mae_x_symmetry": float(np.mean(position_error)),
+        "overall_mae_x": float(np.mean(position_error)),
         "overall_mae_d": float(np.mean(np.abs(d_error))),
         "bins": rows,
     }
@@ -65,7 +75,11 @@ def main() -> None:
             prediction = archive[key]
             n = len(prediction)
             report[support][method] = bin_statistics(
-                prediction, true_x[:n], true_d[:n], edges
+                prediction,
+                true_x[:n],
+                true_d[:n],
+                edges,
+                symmetry=support == "simply_supported",
             )
 
     import matplotlib
@@ -88,7 +102,7 @@ def main() -> None:
             ]
             axes[0, column].plot(
                 centers,
-                [row["mae_x_symmetry"] for row in rows],
+                [row["mae_x"] for row in rows],
                 style,
                 label=label,
                 lw=1.4,
@@ -103,7 +117,9 @@ def main() -> None:
                 ms=4,
             )
         axes[0, column].set_title(support_title(support))
-        axes[0, column].set_ylabel("ошибка x с учётом симметрии")
+        axes[0, column].set_ylabel(
+            "ошибка x (сим.)" if support == "simply_supported" else "ошибка x"
+        )
         axes[1, column].set_ylabel("среднее смещение d")
         for row in range(2):
             axes[row, column].set_xlabel("истинное снижение жёсткости d")

@@ -48,6 +48,14 @@ def mean_std(values: list[float], digits: int = 4) -> str:
     return f"{array.mean():.{digits}f} ± {array.std(ddof=0):.{digits}f}"
 
 
+def x_metric(support: str, record: dict) -> float:
+    """Symmetry-aware error for the bridge, ordinary error for the cantilever."""
+
+    if support == "simply_supported":
+        return record["mae_x_symmetry"]
+    return record["mae_x"]
+
+
 def shade_cell(cell, fill: str) -> None:
     properties = cell._tc.get_or_add_tcPr()
     shading = OxmlElement("w:shd")
@@ -55,7 +63,14 @@ def shade_cell(cell, fill: str) -> None:
     properties.append(shading)
 
 
-def add_table(doc: Document, headers: list[str], rows: list[list[str]], *, font_size: float = 8.2):
+def add_table(
+    doc: Document,
+    headers: list[str],
+    rows: list[list[str]],
+    *,
+    font_size: float = 8.2,
+    spacer: bool = True,
+):
     table = doc.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -78,7 +93,8 @@ def add_table(doc: Document, headers: list[str], rows: list[list[str]], *, font_
         for paragraph in cell.paragraphs:
             for run in paragraph.runs:
                 run.bold = True
-    doc.add_paragraph()
+    if spacer:
+        doc.add_paragraph()
     return table
 
 
@@ -276,7 +292,7 @@ def main() -> None:
             rows.append(
                 [
                     "шарнирно опёртая" if support == "simply_supported" else "консольная",
-                    fmt(max(conv["max_relative_error_by_grid"]), 5),
+                    sci(conv["max_relative_error_by_grid"][-1]),
                     fmt(min(conv["observed_order_min_all_modes"]), 2),
                     sci(entry["local_vs_library_50_beams"]["max_relative_frequency_difference"]),
                     sci(entry["perturbation_d_le_0.05"]["max_abs_shift_difference"]),
@@ -350,10 +366,12 @@ def main() -> None:
         "ограничениями-рамками, стартуя из нескольких точек сетки 5 × 2. Метод "
         "Гаусса — Ньютона по полной модели использует ту же процедуру, но точную "
         "конечно-разностную прямую модель и конечно-разностный якобиан. В основном "
-        "сравнении полная модель стартует из решения по теории возмущений, так "
-        "что оба классических метода видят одни и те же наблюдения и ограничения; "
-        "это выделяет вклад приближения физической модели. Полный метод дорогой, "
-        "поэтому он оценивается на первых 300 тестовых балках каждого типа."
+        "сравнении полная модель стартует из четырёх точек: решения по теории "
+        "возмущений и трёх фиксированных точек (x₁, d) = (0.25, 0.35), "
+        "(0.50, 0.35), (0.75, 0.35), что уменьшает риск локальных минимумов. "
+        "Оба классических метода видят одни и те же "
+        "наблюдения и ограничения. Полный метод дорогой, поэтому он оценивается "
+        "на первых 300 тестовых баллах каждого типа."
     )
     doc.add_heading("5.2 Нейросетевые модели", level=2)
     doc.add_paragraph(
@@ -376,7 +394,8 @@ def main() -> None:
     doc.add_heading("5.3 Метрики", level=2)
     doc.add_paragraph(
         "Для шарнирно опёртой балки ошибка положения вычисляется с учётом "
-        "симметрии: min(|x̂ − x₁|, |x̂ − (L − x₁)|). Ошибка жёсткости — |d̂ − d|. "
+        "симметрии: min(|x̂ − x₁|, |x̂ − (L − x₁)|); для консольной балки "
+        "используется обычная ошибка |x̂ − x₁|. Ошибка жёсткости — |d̂ − d|. "
         "Точечное предсказание MDN — среднее компоненты с наибольшим весом. "
         "Вероятностное качество измеряется средним отрицательным "
         "логарифмическим правдоподобием в физических единицах и эмпирическим "
@@ -391,7 +410,7 @@ def main() -> None:
                     [
                         "шарнирно опёртая" if support == "simply_supported" else "консольная",
                         label,
-                        mean_std([item["mae_x_symmetry"] for item in records]),
+                        mean_std([x_metric(support, item) for item in records]),
                         mean_std([item["mae_d"] for item in records]),
                         mean_std([item["test_nll"] for item in records])
                         if "test_nll" in records[0]
@@ -400,12 +419,13 @@ def main() -> None:
                 )
         add_table(
             doc,
-            ["Балка", "модель", "ошибка x (сим.)", "ошибка d", "NLL на тесте"],
+            ["Балка", "модель", "ошибка x", "ошибка d", "NLL на тесте"],
             rows,
+            spacer=False,
         )
         add_caption(
             doc,
-            "Таблица 1. Изменчивость на тестовой выборке по трём запускам (среднее ± стандартное отклонение).",
+            "Таблица 1. Изменчивость по трём запускам (среднее ± стандартное отклонение).",
         )
 
     # 6
@@ -428,7 +448,7 @@ def main() -> None:
                 rows.append(
                     [
                         label,
-                        fmt(metrics.get("mae_x_symmetry")),
+                        fmt(x_metric(support, metrics)),
                         fmt(metrics.get("mae_d")),
                         fmt(metrics.get("nll")),
                         fmt(metrics.get("coverage_x_90")),
@@ -444,7 +464,15 @@ def main() -> None:
             )
             add_table(
                 doc,
-                ["метод", "ошибка x (сим.)", "ошибка d", "NLL", "покрытие x", "покрытие d", "время [с]"],
+                [
+                    "метод",
+                    "ошибка x (сим.)" if support == "simply_supported" else "ошибка x",
+                    "ошибка d",
+                    "NLL",
+                    "покрытие x",
+                    "покрытие d",
+                    "время [с]",
+                ],
                 rows,
             )
             doc.add_paragraph(
@@ -468,8 +496,16 @@ def main() -> None:
                     "определяются шумом измерений и меньшей чувствительностью "
                     "кривизны у свободного конца."
                 )
-        add_figure(doc, "method_comparison.png", "Рисунок 3. Точность методов обращения на отложенной выборке.")
-        add_figure(doc, "method_cost_coverage.png", "Рисунок 4. Время предсказания и покрытие доверительных интервалов MDN.")
+        add_figure(
+            doc,
+            "method_comparison.png",
+            "Рисунок 3. Точность методов обращения на отложенной выборке. Ошибка x: с учётом симметрии для шарнирно опёртой балки, обычная для консольной.",
+        )
+        add_figure(
+            doc,
+            "method_cost_coverage.png",
+            "Рисунок 4. Время предсказания и покрытие доверительных интервалов MDN. Ошибка x: с учётом симметрии для шарнирно опёртой балки, обычная для консольной.",
+        )
         add_figure(
             doc,
             "mlp_mdn_predictions.png",
@@ -479,15 +515,31 @@ def main() -> None:
         add_figure(
             doc,
             "error_vs_depth.png",
-            "Рисунок 6. Ошибка положения и среднее смещение d в зависимости от истинного снижения жёсткости.",
+            "Рисунок 6. Ошибка положения и среднее смещение d в зависимости от истинного снижения жёсткости. Ошибка x: с учётом симметрии для шарнирно опёртой балки, обычная для консольной.",
         )
         doc.add_paragraph(
             "Метод Гаусса — Ньютона по теории возмущений точен при малых "
             "повреждениях, но с ростом d появляется систематическое смещение "
             "жёсткости; полная модель Гаусса — Ньютона убирает большую часть этого "
-            "смещения. Это именно ожидаемое ограничение приближения первого "
-            "порядка по кривизне."
+            "смещения. В основном сравнении полный метод запускается из четырёх "
+            "начальных точек: решения по теории возмущений и трёх точек сетки. "
+            "Он сходится обычно за 5–10 итераций, и увеличение лимита до 300 "
+            "итераций не меняет результат; остаточная чувствительность связана с "
+            "локальными минимумами, а не с недостаточным числом итераций. Это "
+            "ожидаемое ограничение приближения первого порядка по кривизне и "
+            "выбранной стратегии многократного старта."
         )
+        if evaluation:
+            doc.add_paragraph(
+                "После четырёх стартов средняя абсолютная ошибка d у полной модели "
+                f"составляет {evaluation['simply_supported']['gauss_newton_full']['mae_d']:.4f} "
+                "для шарнирно опёртой и "
+                f"{evaluation['cantilever']['gauss_newton_full']['mae_d']:.4f} "
+                "для консольной балки — существенно меньше, чем у приближённой "
+                f"модели ({evaluation['simply_supported']['gauss_newton_perturbation']['mae_d']:.4f} "
+                f"и {evaluation['cantilever']['gauss_newton_perturbation']['mae_d']:.4f}) "
+                "и близко к уровню нейросетевых моделей."
+            )
     if cost and evaluation and training:
         doc.add_heading("6.3 Вычислительная стоимость", level=2)
         generation = sum(
@@ -507,6 +559,10 @@ def main() -> None:
             for support in ("simply_supported", "cantilever")
             for item in training[support]["mdn"]
         ]
+        full_times = [
+            evaluation[support]["gauss_newton_full"]["seconds_per_prediction"]
+            for support in ("simply_supported", "cantilever")
+        ]
         doc.add_paragraph(
             f"Все времена измерены на одной машине; генерация данных выполнялась "
             f"однопоточными циклами NumPy. На 1000 балок требуется около "
@@ -518,7 +574,8 @@ def main() -> None:
             f"{min(mdn_times):.1f} до {max(mdn_times):.1f} с для MDN. Обученные сети "
             f"предсказывают одну балку примерно за одну микросекунду, kNN — около "
             f"0.1 мс, метод Гаусса — Ньютона по теории возмущений — около 17 мс, а "
-            f"по полной модели — около 0.22–0.24 с на балку. Стоимость одного "
+            f"по полной модели (четыре старта) — около "
+            f"{min(full_times):.2f}–{max(full_times):.2f} с на балку. Стоимость одного "
             f"прямого решения также объясняет, почему полный метод обращения "
             f"намного медленнее обученных моделей."
         )
@@ -538,12 +595,17 @@ def main() -> None:
             for method in ("knn", "mlp", "mdn", "gauss_newton_perturbation"):
                 records = support_records[method]
                 index = 3 if len(records) > 3 else len(records) - 1
+                x_label = (
+                    "ошибка x (сим.)"
+                    if support == "simply_supported"
+                    else "ошибка x"
+                )
                 rows.append(
                     [
                         method_labels[method],
-                        fmt(records[0].get("mae_x_symmetry")),
-                        fmt(records[index].get("mae_x_symmetry")),
-                        fmt(records[-1].get("mae_x_symmetry")),
+                        fmt(x_metric(support, records[0])),
+                        fmt(x_metric(support, records[index])),
+                        fmt(x_metric(support, records[-1])),
                         fmt(records[-1].get("mae_d")),
                     ]
                 )
@@ -555,19 +617,22 @@ def main() -> None:
             )
             add_table(
                 doc,
-                ["метод", "ошибка x 0%", "ошибка x 0.2%", "ошибка x 0.5%", "ошибка d 0.5%"],
+                ["метод", f"{x_label} 0%", f"{x_label} 0.2%", f"{x_label} 0.5%", "ошибка d 0.5%"],
                 rows,
             )
         add_figure(doc, "noise_study_simply_supported.png", "Рисунок 7. Устойчивость к шуму для шарнирно опёртой балки.")
         add_figure(doc, "noise_study_cantilever.png", "Рисунок 8. Устойчивость к шуму для консольной балки.")
         doc.add_paragraph(
-            "Метод ближайших соседей очень точен при малом шуме; при шуме 0.5% "
-            "ошибка положения растёт примерно на порядок, а ошибка жёсткости — "
-            "примерно в четыре раза. Это ожидаемая деградация, когда шум "
-            "становится сравним с малыми сдвигами частот. MLP устойчивее по "
-            "жёсткости, но не разрешает зеркальную неоднозначность. MDN "
-            "деградирует более плавно, поскольку его функция потерь моделирует "
-            "условное распределение."
+            "Метод ближайших соседей очень точен при малом шуме. При шуме 0.5% "
+            "его ошибка положения растёт примерно на порядок, а ошибка жёсткости — "
+            "примерно в четыре раза, однако абсолютная ошибка по x остаётся "
+            "сопоставимой с MDN (около 0.033 против 0.037 для шарнирно опёртой "
+            "балки), а по d MDN здесь лучше (0.027 против 0.034). Таким образом, "
+            "kNN проигрывает не столько в абсолютной точности при большом шуме, "
+            "сколько в отсутствии вероятностной модели: MDN даёт распределение, "
+            "покрытие и обе зеркальные ветви. MLP не разрешает зеркальную "
+            "неоднозначность и поэтому проигрывает MDN по положению на "
+            "симметричной балке."
         )
     if mismatch:
         conditions = list(next(iter(mismatch.values())).keys())
@@ -583,11 +648,14 @@ def main() -> None:
                     [
                         condition_labels.get(condition, condition),
                         method.upper(),
-                        mean_std(
-                            [
-                                mismatch[support][condition][method]["mae_x_symmetry"]
-                                for support in ("simply_supported", "cantilever")
+                        fmt(
+                            mismatch["simply_supported"][condition][method][
+                                "mae_x_symmetry"
                             ],
+                            3,
+                        ),
+                        fmt(
+                            mismatch["cantilever"][condition][method]["mae_x"],
                             3,
                         ),
                         mean_std(
@@ -608,13 +676,19 @@ def main() -> None:
         )
         add_table(
             doc,
-            ["тестовый дефект", "модель", "ошибка x (сим.)", "ошибка d"],
+            [
+                "тестовый дефект",
+                "модель",
+                "ошибка x, шарн. (сим.)",
+                "ошибка x, конс. (обыч.)",
+                "ошибка d (среднее)",
+            ],
             rows,
         )
         add_figure(
             doc,
             "model_mismatch.png",
-            "Рисунок 9. Деградация при изменении формы или ширины дефекта (среднее по двум типам опирания).",
+            "Рисунок 9. Деградация при изменении формы или ширины дефекта. Для шарнирно опёртой балки используется ошибка x с учётом симметрии, для консольной — обычная; показано среднее по двум типам.",
         )
         doc.add_paragraph(
             "Все обученные модели деградируют, когда тестовый дефект выходит за "
@@ -676,7 +750,12 @@ def main() -> None:
             "становился полезным. Коллапса компонент у лучших моделей не "
             "наблюдалось: обе компоненты сохраняли веса около 0.5."
         )
-        add_caption(doc, "Таблица 3. Эксперимент с числом компонент по трём запускам.")
+        doc.add_page_break()
+        add_caption(
+            doc,
+            "Таблица 3. Эксперимент с числом компонент по трём запускам. "
+            "Ошибка x: с учётом симметрии для шарнирно опёртой балки, обычная для консольной.",
+        )
         rows = []
         for support in ("simply_supported", "cantilever"):
             for components in (1, 2, 4):
@@ -690,13 +769,13 @@ def main() -> None:
                         "шарнирно опёртая" if support == "simply_supported" else "консольная",
                         str(components),
                         mean_std([item["nll"] for item in records], 3),
-                        mean_std([item["mae_x_symmetry"] for item in records], 3),
+                        mean_std([x_metric(support, item) for item in records], 3),
                         mean_std([item["effective_components"] for item in records], 2),
                     ]
                 )
         add_table(
             doc,
-            ["балка", "компоненты", "NLL на тесте", "ошибка x (сим.)", "эффективных компонент"],
+            ["балка", "компоненты", "NLL на тесте", "ошибка x", "эффективных компонент"],
             rows,
         )
         add_figure(doc, "mdn_study.png", "Рисунок 10. Исследование оптимизаторов и размера смеси MDN.")
@@ -837,8 +916,9 @@ def main() -> None:
     bullet(
         doc,
         "Теория возмущений первого порядка воспроизводит сдвиги полной модели при "
-        "малых повреждениях, но при глубоких трещинах даёт ошибку O(d²); полный "
-        "метод Гаусса — Ньютона это смещение устраняет.",
+        "малых повреждениях, но при глубоких трещинах даёт ошибку O(d²). Полный "
+        "метод Гаусса — Ньютона с несколькими стартами уменьшает это смещение, но "
+        "чувствителен к локальным минимумам.",
     )
     bullet(
         doc,
@@ -855,11 +935,13 @@ def main() -> None:
     )
     bullet(
         doc,
-        "Эксперименты с шумом и несоответствием модели показывают, что k "
-        "ближайших соседей быстро деградирует, а MDN устойчивее и даёт полезные "
-        "вероятностные оценки неопределённости. Adam/AdamW — наиболее надёжные "
-        "оптимизаторы в рассмотренной постановке, а двух компонент достаточно и "
-        "физически интерпретируемо для симметричного случая.",
+        "С ростом шума kNN теряет точность быстрее в относительных величинах, но "
+        "при 0.5% его абсолютная ошибка по x сопоставима с MDN; по d MDN "
+        "оказалась точнее. Преимущество MDN — вероятностная модель, покрытие "
+        "доверительных интервалов и представление обеих зеркальных мод. "
+        "Adam/AdamW — наиболее надёжные оптимизаторы в рассмотренной постановке, "
+        "а двух компонент достаточно и физически интерпретируемо для "
+        "симметричного случая.",
     )
 
     doc.add_heading("Воспроизводимость", level=1)
