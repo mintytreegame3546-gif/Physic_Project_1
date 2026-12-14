@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beamcrack-b1"
+version = "0.1.0"
+description = "Поиск трещины в балке по собственным частотам (проект B1, ИТМО)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "Pillow>=10",
+    "python-docx>=1.1",
+    "python-pptx>=1.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["beamcrack*"]
